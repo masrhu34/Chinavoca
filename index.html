@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>중국어 한어병음 마스터</title>
+<style>
+  :root {
+    --primary: #4A90E2;
+    --primary-dark: #357ABD;
+    --bg: #F4F7F6;
+    --card-bg: #FFFFFF;
+    --text: #333333;
+    --correct: #2ECC71;
+    --wrong: #E74C3C;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, sans-serif; }
+  body { background-color: var(--bg); color: var(--text); display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 16px; }
+  header { width: 100%; max-width: 600px; text-align: center; margin-bottom: 16px; }
+  h1 { font-size: 1.4rem; color: #2C3E50; margin-bottom: 10px; }
+  .controls { display: flex; gap: 8px; justify-content: center; margin-bottom: 16px; flex-wrap: wrap; }
+  select, button { padding: 8px 14px; border-radius: 20px; border: 1px solid #DDD; background: white; font-size: 0.9rem; font-weight: bold; cursor: pointer; }
+  button { background: var(--primary); color: white; border: none; }
+  .game-container { width: 100%; max-width: 600px; background: var(--card-bg); border-radius: var(--radius); padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+  .mode-switch { display: flex; border-radius: 25px; background: #EAEAEA; padding: 4px; margin-bottom: 16px; }
+  .mode-btn { flex: 1; text-align: center; padding: 10px; border-radius: 20px; background: transparent; color: #666; border: none; cursor: pointer; font-size: 0.9rem; }
+  .mode-btn.active { background: white; color: var(--primary); font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+  .score-board { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 0.9rem; color: #666; }
+  .word-card { background: #F8FAFC; border: 2px solid #E2E8F0; border-radius: var(--radius); padding: 30px 16px; text-align: center; margin-bottom: 20px; position: relative; }
+  .word-hanzi { font-size: 3rem; font-weight: bold; color: #1E293B; margin-bottom: 6px; }
+  .word-hint { font-size: 1.05rem; color: #64748B; min-height: 1.5em; }
+  .hint-toggle-btn { position: absolute; top: 10px; right: 10px; background: #E2E8F0; color: #475569; padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; }
+  .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .option-btn { background: white; border: 2px solid #E2E8F0; border-radius: var(--radius); padding: 16px; font-size: 1.2rem; text-align: center; color: #334155; cursor: pointer; }
+  .option-btn.correct { background: var(--correct) !important; color: white !important; }
+  .option-btn.wrong { background: var(--wrong) !important; color: white !important; }
+  .match-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .match-card { background: white; border: 2px solid #E2E8F0; border-radius: 8px; height: 80px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; cursor: pointer; text-align: center; padding: 4px; word-break: break-all; }
+  .match-card.selected { border-color: var(--primary); background: #EBF5FF; font-weight: bold; }
+  .match-card.matched { visibility: hidden; }
+  .review-list { max-height: 320px; overflow-y: auto; text-align: left; margin-bottom: 12px; }
+  .review-item { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #EEE; font-size: 1rem; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>중국어 한어병음 테스트 🇨🇳</h1>
+  <div class="controls">
+    <select id="setSelect" onchange="changeSet()">
+      <option value="all">전체 범위 (91개)</option>
+      <option value="set1">1차 사진 (53개)</option>
+      <option value="set2">2차 사진 (38개)</option>
+    </select>
+    <button onclick="restartGame()">다시 시작</button>
+  </div>
+</header>
+
+<div class="game-container">
+  <div class="mode-switch">
+    <button class="mode-btn active" id="btnQuiz" onclick="switchMode('quiz')">4지선다 퀴즈</button>
+    <button class="mode-btn" id="btnMatch" onclick="switchMode('match')">카드 짝맞추기</button>
+    <button class="mode-btn" id="btnReview" onclick="switchMode('review')">오답노트 (<span id="wrongCount">0</span>)</button>
+  </div>
+
+  <!-- Quiz Screen -->
+  <div id="quizScreen">
+    <div class="score-board">
+      <span>진도: <strong id="currentIdx">1</strong> / <strong id="totalIdx">91</strong></span>
+      <span>점수: <strong id="score">0</strong>점</span>
+    </div>
+    <div class="word-card">
+      <button class="hint-toggle-btn" onclick="toggleHint()">💡 힌트 <span id="hintState">ON</span></button>
+      <div class="word-hanzi" id="quizHanzi">到</div>
+      <div class="word-hint" id="quizHint">뜻: ~에 도착하다</div>
+    </div>
+    <div class="options-grid" id="optionsContainer"></div>
+  </div>
+
+  <!-- Match Screen -->
+  <div id="matchScreen" class="hide">
+    <div class="score-board">
+      <span>남은 짝: <strong id="pairsLeft">6</strong>쌍</span>
+      <span>시간: <strong id="matchTimer">0</strong>초</span>
+    </div>
+    <div class="match-grid" id="matchContainer"></div>
+  </div>
+
+  <!-- Review Screen -->
+  <div id="reviewScreen" class="hide">
+    <div class="review-list" id="reviewContainer"></div>
+    <button style="width:100%; padding:12px; background:var(--primary);" onclick="startReviewQuiz()">오답 단어 집중 풀기</button>
+  </div>
+</div>
+
+<script>
+const vocabSet1 = [
+  {hz:"到", py:"dào", mean:"[동작의 결과가 있음]"},
+  {hz:"同学", py:"tóngxué", mean:"학우"},
+  {hz:"真", py:"zhēn", mean:"정말로"},
+  {hz:"高兴", py:"gāoxìng", mean:"기쁘다"},
+  {hz:"觉得", py:"juéde", mean:"~라고 느끼다"},
+  {hz:"学期", py:"xuéqī", mean:"학기"},
+  {hz:"努力", py:"nǔlì", mean:"열심히"},
+  {hz:"学习", py:"xuéxí", mean:"공부하다"},
+  {hz:"一起", py:"yìqǐ", mean:"함께"},
+  {hz:"加油", py:"jiāyóu", mean:"힘을 내다"},
+  {hz:"想", py:"xiǎng", mean:"~하고 싶다"},
+  {hz:"参加", py:"cānjiā", mean:"참가하다"},
+  {hz:"什么", py:"shénme", mean:"무슨, 무엇"},
+  {hz:"社团", py:"shètuán", mean:"동아리"},
+  {hz:"电影", py:"diànyǐng", mean:"영화"},
+  {hz:"呢", py:"ne", mean:"~는요"},
+  {hz:"音乐", py:"yīnyuè", mean:"음악"},
+  {hz:"喜欢", py:"xǐhuan", mean:"좋아하다"},
+  {hz:"弹", py:"tán", mean:"연주하다"},
+  {hz:"钢琴", py:"gāngqín", mean:"피아노"},
+  {hz:"报名", py:"bàomíng", mean:"신청하다"},
+  {hz:"欢迎", py:"huānyíng", mean:"환영하다"},
+  {hz:"条件", py:"tiáojiàn", mean:"조건"},
+  {hz:"只要...就...", py:"zhǐyào ... jiù ...", mean:"~하기만 하면"},
+  {hz:"快", py:"kuài", mean:"빨리"},
+  {hz:"时间", py:"shíjiān", mean:"시간"},
+  {hz:"从", py:"cóng", mean:"~부터"},
+  {hz:"联系", py:"liánxì", mean:"연락(하다)"},
+  {hz:"方式", py:"fāngshì", mean:"방식"},
+  {hz:"加入", py:"jiārù", mean:"가입하다"},
+  {hz:"生活", py:"shēnghuó", mean:"생활"},
+  {hz:"会", py:"huì", mean:"~할 것이다"},
+  {hz:"更", py:"gèng", mean:"더욱"},
+  {hz:"精彩", py:"jīngcǎi", mean:"근사하다"},
+  {hz:"月", py:"yuè", mean:"달, 월"},
+  {hz:"号", py:"hào", mean:"날, 일"},
+  {hz:"来", py:"lái", mean:"오다"},
+  {hz:"有", py:"yǒu", mean:"있다"},
+  {hz:"可以", py:"kěyǐ", mean:"~해도 된다"},
+  {hz:"怎么", py:"zěnme", mean:"어째서, 어떻게"},
+  {hz:"了", py:"le", mean:"[상황의 출현]"},
+  {hz:"看起来", py:"kàn qilai", mean:"보기에"},
+  {hz:"脸色", py:"liǎnsè", mean:"안색"},
+  {hz:"不太", py:"bú tài", mean:"그다지 ~하지 않다"},
+  {hz:"有点儿", py:"yǒudiǎnr", mean:"조금, 약간"},
+  {hz:"头", py:"tóu", mean:"머리"},
+  {hz:"疼", py:"téng", mean:"아프다"},
+  {hz:"得", py:"děi", mean:"~해야 한다"},
+  {hz:"医院", py:"yīyuàn", mean:"병원"},
+  {hz:"看", py:"kàn", mean:"진찰 받다"},
+  {hz:"陪", py:"péi", mean:"동반하다"},
+  {hz:"不用", py:"búyòng", mean:"~할 필요가 없다"}
+];
+
+const vocabSet2 = [
+  {hz:"哪儿", py:"nǎr", mean:"어디"},
+  {hz:"舒服", py:"shūfu", mean:"편안하다"},
+  {hz:"嗓子", py:"sǎngzi", mean:"목"},
+  {hz:"感冒", py:"gǎnmào", mean:"감기에 걸리다"},
+  {hz:"要", py:"yào", mean:"~해야 한다 / 원하다"},
+  {hz:"打针", py:"dǎzhēn", mean:"주사를 맞다"},
+  {hz:"严重", py:"yánzhòng", mean:"심각하다"},
+  {hz:"(一)点儿", py:"(yì)diǎnr", mean:"조금, 다소"},
+  {hz:"药", py:"yào", mean:"약"},
+  {hz:"行", py:"xíng", mean:"좋다, 되다"},
+  {hz:"大夫", py:"dàifu", mean:"의사"},
+  {hz:"按时", py:"ànshí", mean:"제때"},
+  {hz:"买", py:"mǎi", mean:"사다"},
+  {hz:"瓶", py:"píng", mean:"병[단위]"},
+  {hz:"牛奶", py:"niúnǎi", mean:"우유"},
+  {hz:"和", py:"hé", mean:"~와(과)"},
+  {hz:"一些", py:"yìxiē", mean:"조금, 약간"},
+  {hz:"水果", py:"shuǐguǒ", mean:"과일"},
+  {hz:"送", py:"sòng", mean:"주다, 증정하다"},
+  {hz:"啊", py:"a", mean:"[부드러운 어감]"},
+  {hz:"咱们", py:"zánmen", mean:"우리"},
+  {hz:"先", py:"xiān", mean:"일단, 먼저"},
+  {hz:"结账", py:"jiézhàng", mean:"계산하다"},
+  {hz:"回去", py:"huíqu", mean:"돌아가다"},
+  {hz:"给", py:"gěi", mean:"주다"},
+  {hz:"需要", py:"xūyào", mean:"필요하다"},
+  {hz:"塑料袋", py:"sùliàodài", mean:"비닐봉지"},
+  {hz:"带", py:"dài", mean:"지니다, 휴대하다"},
+  {hz:"环保袋", py:"huánbǎodài", mean:"에코백"},
+  {hz:"一共", py:"yígòng", mean:"모두, 합해서"},
+  {hz:"付", py:"fù", mean:"지불하다"},
+  {hz:"一下", py:"yíxià", mean:"좀, 한번"},
+  {hz:"二维码", py:"èrwěimǎ", mean:"큐알 코드"},
+  {hz:"件", py:"jiàn", mean:"벌[단위]"},
+  {hz:"双", py:"shuāng", mean:"켤레[단위]"},
+  {hz:"支", py:"zhī", mean:"자루[단위]"},
+  {hz:"台", py:"tái", mean:"대[단위]"},
+  {hz:"斤", py:"jīn", mean:"근[단위]"},
+  {hz:"条", py:"tiáo", mean:"벌[단위]"}
+];
+
+let currentList = [...vocabSet1, ...vocabSet2];
+let activeList = [];
+let quizIndex = 0;
+let score = 0;
+let wrongList = [];
+let showHint = true;
+let selectedCards = [];
+let matchTimer = null;
+let seconds = 0;
+
+function changeSet() {
+  const val = document.getElementById('setSelect').value;
+  if(val === 'set1') currentList = [...vocabSet1];
+  else if(val === 'set2') currentList = [...vocabSet2];
+  else currentList = [...vocabSet1, ...vocabSet2];
+  restartGame();
+}
+
+function restartGame() {
+  activeList = shuffle([...currentList]);
+  quizIndex = 0;
+  score = 0;
+  document.getElementById('score').innerText = score;
+  document.getElementById('totalIdx').innerText = activeList.length;
+  loadQuiz();
+}
+
+function toggleHint() {
+  showHint = !showHint;
+  document.getElementById('hintState').innerText = showHint ? 'ON' : 'OFF';
+  document.getElementById('quizHint').style.display = showHint ? 'block' : 'none';
+}
+
+function switchMode(mode) {
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('quizScreen').classList.add('hide');
+  document.getElementById('matchScreen').classList.add('hide');
+  document.getElementById('reviewScreen').classList.add('hide');
+
+  if(mode === 'quiz') {
+    document.getElementById('btnQuiz').classList.add('active');
+    document.getElementById('quizScreen').classList.remove('hide');
+  } else if(mode === 'match') {
+    document.getElementById('btnMatch').classList.add('active');
+    document.getElementById('matchScreen').classList.remove('hide');
+    initMatchGame();
+  } else if(mode === 'review') {
+    document.getElementById('btnReview').classList.add('active');
+    document.getElementById('reviewScreen').classList.remove('hide');
+    renderReview();
+  }
+}
+
+function loadQuiz() {
+  if(quizIndex >= activeList.length) {
+    alert(`🎉 전체 퀴즈 완료!\n점수: ${score} / ${activeList.length}`);
+    quizIndex = 0;
+    activeList = shuffle([...currentList]);
+  }
+
+  document.getElementById('currentIdx').innerText = quizIndex + 1;
+  const item = activeList[quizIndex];
+  document.getElementById('quizHanzi').innerText = item.hz;
+  document.getElementById('quizHint').innerText = `뜻: ${item.mean}`;
+  document.getElementById('quizHint').style.display = showHint ? 'block' : 'none';
+
+  let options = [item.py];
+  let pool = currentList.map(v => v.py).filter(p => p !== item.py);
+  pool = shuffle(pool);
+  while(options.length < 4 && pool.length > 0) {
+    let p = pool.pop();
+    if(!options.includes(p)) options.push(p);
+  }
+  options = shuffle(options);
+
+  const container = document.getElementById('optionsContainer');
+  container.innerHTML = '';
+  options.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn';
+    btn.innerText = opt;
+    btn.onclick = () => checkAnswer(opt, item, btn);
+    container.appendChild(btn);
+  });
+}
+
+function checkAnswer(selectedPy, currentItem, btnEl) {
+  const btns = document.querySelectorAll('.option-btn');
+  btns.forEach(b => b.disabled = true);
+
+  if(selectedPy === currentItem.py) {
+    btnEl.classList.add('correct');
+    score++;
+    document.getElementById('score').innerText = score;
+  } else {
+    btnEl.classList.add('wrong');
+    btns.forEach(b => {
+      if(b.innerText === currentItem.py) b.classList.add('correct');
+    });
+    if(!wrongList.some(w => w.hz === currentItem.hz)) {
+      wrongList.push(currentItem);
+      document.getElementById('wrongCount').innerText = wrongList.length;
+    }
+  }
+
+  setTimeout(() => {
+    quizIndex++;
+    loadQuiz();
+  }, 900);
+}
+
+function initMatchGame() {
+  clearInterval(matchTimer);
+  seconds = 0;
+  document.getElementById('matchTimer').innerText = seconds;
+  matchTimer = setInterval(() => {
+    seconds++;
+    document.getElementById('matchTimer').innerText = seconds;
+  }, 1000);
+
+  const sample = shuffle([...currentList]).slice(0, 6);
+  document.getElementById('pairsLeft').innerText = sample.length;
+
+  let cards = [];
+  sample.forEach((item, idx) => {
+    cards.push({ id: idx, text: item.hz, type: 'hz' });
+    cards.push({ id: idx, text: item.py, type: 'py' });
+  });
+  cards = shuffle(cards);
+
+  const container = document.getElementById('matchContainer');
+  container.innerHTML = '';
+  selectedCards = [];
+
+  cards.forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'match-card';
+    div.innerText = c.text;
+    div.onclick = () => handleMatchSelect(c, div);
+    container.appendChild(div);
+  });
+}
+
+function handleMatchSelect(cardData, el) {
+  if(el.classList.contains('selected') || el.classList.contains('matched')) return;
+
+  el.classList.add('selected');
+  selectedCards.push({ data: cardData, el: el });
+
+  if(selectedCards.length === 2) {
+    const [first, second] = selectedCards;
+    if(first.data.id === second.data.id && first.data.type !== second.data.type) {
+      setTimeout(() => {
+        first.el.classList.add('matched');
+        second.el.classList.add('matched');
+        let left = document.querySelectorAll('.match-card:not(.matched)').length / 2;
+        document.getElementById('pairsLeft').innerText = left;
+        if(left === 0) {
+          clearInterval(matchTimer);
+          alert(`⚡ 성공! 기록: ${seconds}초`);
+        }
+      }, 300);
+    } else {
+      setTimeout(() => {
+        first.el.classList.remove('selected');
+        second.el.classList.remove('selected');
+      }, 400);
+    }
+    selectedCards = [];
+  }
+}
+
+function renderReview() {
+  const container = document.getElementById('reviewContainer');
+  container.innerHTML = '';
+  if(wrongList.length === 0) {
+    container.innerHTML = '<div style="text-align:center; padding:30px; color:#999;">틀린 단어가 없습니다! 👍</div>';
+    return;
+  }
+  wrongList.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'review-item';
+    div.innerHTML = `<span style="font-weight:bold; width:30%;">${item.hz}</span><span style="color:var(--primary); width:35%;">${item.py}</span><span style="color:#666; width:35%; text-align:right;">${item.mean}</span>`;
+    container.appendChild(div);
+  });
+}
+
+function startReviewQuiz() {
+  if(wrongList.length === 0) return alert('오답이 없습니다.');
+  activeList = shuffle([...wrongList]);
+  quizIndex = 0;
+  score = 0;
+  switchMode('quiz');
+}
+
+function shuffle(arr) {
+  return arr.sort(() => Math.random() - 0.5);
+}
+
+restartGame();
+</script>
+</body>
+</html>
